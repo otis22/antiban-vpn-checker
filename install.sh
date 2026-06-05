@@ -322,20 +322,12 @@ fi
 echo ""
 echo "[4/5] Setting up autostart..."
 
-# Desktop entry
-cat > "$AUTOSTART_DIR/vpn-checker.desktop" << EOF
-[Desktop Entry]
-Name=VPN Checker
-Comment=VPN status indicator
-Exec=$INSTALL_DIR/vpn-checker
-Type=Application
-Icon=network-vpn
-Categories=Network;
-X-GNOME-Autostart-enabled=true
-EOF
-
-# Systemd user service
+# Prefer the systemd user service (Restart=on-failure). Fall back to the XDG
+# .desktop autostart only when systemd is unavailable — having BOTH launches
+# two vpn-checker instances on login.
 if command -v systemctl &>/dev/null && systemctl --user &>/dev/null; then
+    # Drop any stale .desktop autostart so it doesn't double-start the checker.
+    rm -f "$AUTOSTART_DIR/vpn-checker.desktop"
     cat > "$SYSTEMD_USER_DIR/vpn-checker.service" << EOF
 [Unit]
 Description=VPN Checker Indicator
@@ -358,6 +350,17 @@ EOF
         echo "WARNING: Could not enable systemd user service."
     fi
 else
+    # No systemd — use the XDG .desktop autostart as the sole mechanism.
+    cat > "$AUTOSTART_DIR/vpn-checker.desktop" << EOF
+[Desktop Entry]
+Name=VPN Checker
+Comment=VPN status indicator
+Exec=$INSTALL_DIR/vpn-checker
+Type=Application
+Icon=network-vpn
+Categories=Network;
+X-GNOME-Autostart-enabled=true
+EOF
     echo "Systemd not available, relying on .desktop autostart only."
 fi
 

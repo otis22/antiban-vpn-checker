@@ -234,6 +234,7 @@ class VPNChecker:
         self.last_status = None
         self.last_info = None
         self._last_iface = None
+        self._last_render_sig = None
         self._last_known_country = ''
         self._strict_active = False
         self.indicator = None
@@ -437,27 +438,33 @@ class VPNChecker:
         if not info.get('error'):
             tooltip += f'\nIP: {info.get("ip", "?")}\nПровайдер: {info.get("org", "?")}'
 
-        self.indicator.set_label(label_text, '')
-        self.indicator.set_title('VPN Checker')
-        try:
-            self.indicator.set_icon_full(icon_name, tooltip)
-        except AttributeError:
-            pass
-
-        self.menu_items['status'].set_label(f'Статус: {status_text}')
-        self.menu_items['ip'].set_label(
-            f'IP: {info.get("ip", "-") if not info.get("error") else "-"}'
-        )
-
         loc = '-'
         if not info.get('error'):
             parts = [p for p in (info.get('city'), info.get('country_name')) if p]
             loc = ', '.join(parts) if parts else '-'
-        self.menu_items['loc'].set_label(f'Локация: {flag} {loc}')
-        self.menu_items['iface'].set_label(f'Интерфейс: {iface or "-"}')
-        self.menu_items['org'].set_label(
-            f'Провайдер: {info.get("org", "-") if not info.get("error") else "-"}'
-        )
+        ip_text = info.get('ip', '-') if not info.get('error') else '-'
+        org_text = info.get('org', '-') if not info.get('error') else '-'
+
+        # Push to the tray only when something actually changed. The iface loop
+        # ticks every second; pushing label/icon/menu over DBus to gnome-shell
+        # on every tick churns the AppIndicator and can crash the shell
+        # compositor (GC-sweep SEGV). Idempotent updates eliminate that churn.
+        render_sig = (label_text, icon_name, tooltip, status_text,
+                      ip_text, loc, iface, org_text)
+        if render_sig != self._last_render_sig:
+            self._last_render_sig = render_sig
+            self.indicator.set_label(label_text, '')
+            self.indicator.set_title('VPN Checker')
+            try:
+                self.indicator.set_icon_full(icon_name, tooltip)
+            except AttributeError:
+                pass
+
+            self.menu_items['status'].set_label(f'Статус: {status_text}')
+            self.menu_items['ip'].set_label(f'IP: {ip_text}')
+            self.menu_items['loc'].set_label(f'Локация: {flag} {loc}')
+            self.menu_items['iface'].set_label(f'Интерфейс: {iface or "-"}')
+            self.menu_items['org'].set_label(f'Провайдер: {org_text}')
 
         # Notifications
         if self.config.get('notifications', True):
